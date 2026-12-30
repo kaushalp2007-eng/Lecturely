@@ -17,13 +17,14 @@ export default function DashboardPage({ tracker, onAddSubject, onQuickLog, onMar
   const today = new Date();
   const todayClasses = timetable.filter(item => Number(item.day) === today.getDay()).sort((a, b) => a.time.localeCompare(b.time));
   const subjectStats = subjects.map(subject => [subject, getAttendance(logs, subject.id)]);
-  const safeCount = subjectStats.filter(([, stats]) => stats.percent >= profile.threshold).length;
+  const trackedCount = subjectStats.filter(([, stats]) => stats.conducted > 0).length;
+  const safeCount = subjectStats.filter(([, stats]) => stats.conducted > 0 && stats.percent >= profile.threshold).length;
   const lowest = subjectStats.filter(([, stats]) => stats.conducted).sort((a, b) => a[1].percent - b[1].percent)[0];
   return <><SummaryCards overall={overall} average={average} riskCount={riskCount} subjectCount={subjects.length} threshold={profile.threshold} /><div className="grid"><div className="leftcol">
     <Panel title="My subjects" icon="▱" action={<button className="btn small" onClick={onAddSubject}>＋ Add subject</button>}>
       {subjects.length ? subjectStats.map(([subject, stats]) => <SubjectCard key={subject.id} subject={subject} attendance={stats} threshold={profile.threshold} onQuickLog={onQuickLog} />) : <div className="empty">Add a subject to start tracking.</div>}
     </Panel>
-    <Panel title="Key insights" icon="✦"><div className="keypoints"><div><span className="check">●</span>Your overall attendance is <b className={statusClass(overall.percent, profile.threshold)}>{formatPercent(overall.percent)}</b>, {overall.percent >= profile.threshold ? 'above' : 'below'} the {profile.threshold}% threshold.</div><div><span className="check">●</span>{safeCount} subject{safeCount === 1 ? ' is' : 's are'} on track{subjects.length - safeCount ? `, ${subjects.length - safeCount} need attention` : ''}.</div>{lowest && <div><span className="check">●</span>{lowest[0].name}: {getAttendanceInsight(lowest[1], profile.threshold)}</div>}</div></Panel>
+    <Panel title="Key insights" icon="✦"><div className="keypoints">{!overall.conducted ? <div style={{ color: 'var(--muted)' }}>Start logging lectures to receive attendance insights.</div> : <><div><span className="check">●</span>Your overall attendance is <b className={statusClass(overall.percent, profile.threshold)}>{formatPercent(overall.percent)}</b>, {overall.percent >= profile.threshold ? 'above' : 'below'} the {profile.threshold}% threshold.</div>{trackedCount > 0 && <div><span className="check">●</span>{safeCount} subject{safeCount === 1 ? ' is' : 's are'} on track{trackedCount - safeCount ? `, ${trackedCount - safeCount} need attention` : ''}.</div>}{lowest && <div><span className="check">●</span>{lowest[0].name}: {getAttendanceInsight(lowest[1], profile.threshold)}</div>}</>}</div></Panel>
     <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost" onClick={() => window.dispatchEvent(new Event('attendance:csv'))}>⇩ Export CSV</button><button className="btn ghost" onClick={() => window.dispatchEvent(new Event('attendance:json'))}>⇩ Export JSON</button></div>
   </div><div className="rightcol">
     <Panel title="Today's schedule" icon="▦" action={<span className="date-pill">{today.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>}>
@@ -32,7 +33,7 @@ export default function DashboardPage({ tracker, onAddSubject, onQuickLog, onMar
     </Panel>
     <section className="panel"><MonthlyChart logs={logs} months={months} selected={chartMonth} onChange={setChartMonth} average={average} /></section>
     <Panel title="Monthly subject attendance" icon="▦" action={<select className="select" value={subjectMonth} onChange={event => setSubjectMonth(event.target.value)}><option value="">Select month</option>{months.map(month => <option key={month} value={month}>{formatMonth(month)}</option>)}</select>}>
-      <div className="tablewrap"><table className="table"><thead><tr><th>Subject</th><th>Conducted</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>{subjects.map(subject => { const stats = getAttendance(logs, subject.id, subjectMonth || null); return <tr key={subject.id}><td>{subject.name}</td><td>{stats.conducted}</td><td>{stats.attended}</td><td className={statusClass(stats.percent, profile.threshold)}>{formatPercent(stats.percent)}</td></tr>; })}</tbody></table></div>
+      <div className="tablewrap"><table className="table"><thead><tr><th>Subject</th><th>Conducted</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>{subjects.map(subject => { const stats = getAttendance(logs, subject.id, subjectMonth || null); return <tr key={subject.id}><td>{subject.name}</td><td>{stats.conducted}</td><td>{stats.attended}</td><td className={stats.conducted ? statusClass(stats.percent, profile.threshold) : undefined}>{formatPercent(stats.percent)}</td></tr>; })}</tbody></table></div>
     </Panel>
   </div></div></>;
 }
