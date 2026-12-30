@@ -1,0 +1,3 @@
+export default function Modal({ title, children, onClose, onSubmit }) {
+  return <div className="modalback" onMouseDown={event => event.target === event.currentTarget && onClose()}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-dialog-title"><h2 id="edit-dialog-title">{title}</h2><form onSubmit={event => { event.preventDefault(); onSubmit(Object.fromEntries(new FormData(event.currentTarget))); }}><div className="form">{children}</div><div className="modalactions"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn">Save</button></div></form></div></div>;
+}

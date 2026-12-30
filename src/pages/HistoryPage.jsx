@@ -1,0 +1,7 @@
+import Panel from '../components/attendance/Panel.jsx';
+import { formatDate } from '../utils/attendance.js';
+
+export default function HistoryPage({ tracker, onAdd, onEdit, onDelete }) {
+  const rows = [...tracker.logs].sort((a, b) => b.date.localeCompare(a.date));
+  return <Panel title="Lecture history" icon="▦" action={<button className="btn small" onClick={onAdd}>＋ Log lecture</button>}><div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th>Subject</th><th>Lectures</th><th>Status</th><th>Portal %</th><th>Actions</th></tr></thead><tbody>{rows.map(log => { const subject = tracker.subjects.find(item => item.id === log.subject); return <tr key={log.id}><td>{formatDate(log.date)}</td><td>{subject ? `${subject.name}${subject.archived ? ' (archived)' : ''}` : 'Unknown subject'}</td><td>{log.count}</td><td className={log.status === 'present' ? 'good' : log.status === 'absent' ? 'bad' : 'warn'}>{log.status[0].toUpperCase() + log.status.slice(1)}</td><td>{subject?.portal == null ? '—' : `${subject.portal}%`}</td><td><button className="mini" aria-label={`Edit ${subject?.name || 'attendance'} on ${formatDate(log.date)}`} onClick={() => onEdit(log)}>Edit</button> <button className="mini absent" aria-label={`Delete ${subject?.name || 'attendance'} on ${formatDate(log.date)}`} onClick={() => onDelete(log.id)}>Delete</button></td></tr>; })}{!rows.length && <tr><td colSpan="6" className="empty">No lecture records yet.</td></tr>}</tbody></table></div></Panel>;
+}
