@@ -39,9 +39,9 @@ The true overall percentage is calculated from total attended divided by total c
 - React 18
 - Vite 6
 - JavaScript and CSS
-- Browser `localStorage` for persistence
+- Supabase Auth and PostgreSQL for authenticated persistence
 
-The current version stores data in the browser on the current device. It does not have cloud storage or cloud-based multi-user authentication. Clearing browser data can remove the locally stored tracker; CSV and JSON exports are available for backup.
+The app uses Supabase email/password authentication and stores each user's tracker under their account. Row Level Security restricts access to the owner. Existing browser data can be imported into an empty cloud account and remains in local storage.
 
 ## Project structure
 
@@ -76,6 +76,12 @@ npm install
 npm run dev
 ```
 
+Create `.env.local` from `.env.example` if it does not already exist. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using your project's URL and publishable key. Never put a service role key or database password in Vite environment variables.
+
+In the Supabase dashboard, open **SQL Editor**, create a new query, paste the contents of `supabase/migrations/001_lecturely.sql`, and run it once on the intended project. Enable email authentication in **Authentication → Providers** and configure the site URL and allowed redirect URLs for your local or hosted app. Email confirmation depends on the project's Auth settings.
+
+After signing in, use **Import local data** before the first cloud save to import the browser's tracker. Import validates the data and requires an account with no existing tracker. The local copy is retained. If another session changes the tracker, the app reports a save conflict. Export any needed work and reload the cloud data before continuing.
+
 Open the local URL printed by Vite. To create and preview a production build:
 
 ```bash
@@ -85,8 +91,8 @@ npm run preview
 
 ## Current limitations and future improvements
 
-- Data is stored only in the current browser; there is no remote backup or synchronization.
-- There is no sign-up, login, or cloud-based multi-user support.
+- Cloud storage requires a configured Supabase project and the manually applied migration.
+- Changes are saved as a complete tracker snapshot. Concurrent changes from another session require a reload after a conflict.
 - Timetable entries are weekly and do not include holidays or canceled-class scheduling; canceled attendance logs can be entered manually.
 
-Potential future work includes secure multi-user authentication, a cloud database with synchronization, and richer calendar and timetable handling.
+Potential future work includes richer calendar and timetable handling.

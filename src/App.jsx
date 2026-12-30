@@ -6,15 +6,15 @@ import HistoryPage from './pages/HistoryPage.jsx';
 import SubjectsPage from './pages/SubjectsPage.jsx';
 import AnalyticsPage from './pages/AnalyticsPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
-import { useTracker } from './hooks/useTracker.js';
+import { useCloudTracker } from './hooks/useCloudTracker.js';
 import { downloadAttendance } from './services/attendanceStore.js';
 import { dateKey } from './utils/attendance.js';
 
 const field = (label, name, value, props = {}, wide = false) => <div className={`field${wide ? ' wide' : ''}`} key={name}><label>{label}</label><input name={name} defaultValue={value ?? ''} {...props} /></div>;
 const selectField = (label, name, options, value, wide = false) => <div className={`field${wide ? ' wide' : ''}`} key={name}><label>{label}</label><select name={name} defaultValue={value}>{options.map(([optionValue, text]) => <option value={optionValue} key={optionValue}>{text}</option>)}</select></div>;
 
-export default function App() {
-  const [tracker, update] = useTracker();
+export default function App({ user, onLogout, onUpdateName }) {
+  const { tracker, update, sync, retry, importLocal, canImport, reload } = useCloudTracker();
   const [view, setView] = useState('dashboard');
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
@@ -117,14 +117,36 @@ export default function App() {
   };
   const toggleTheme = () => { const next = !light; setLight(next); localStorage.setItem('lecturelyTheme', next ? 'light' : 'dark'); document.body.classList.toggle('light', next); };
 
+  const logout = async () => {
+    if (sync.state === 'saving' || sync.state === 'importing') return notify('Wait for the current save to finish.');
+    if (sync.state === 'save-error' && !window.confirm('Sign out and discard unsaved changes?')) return;
+    try { await onLogout(); } catch (error) { notify(error.message || 'Sign out failed.'); }
+  };
+  const migrate = async () => {
+    if (!window.confirm('Import this browser’s local tracker into your empty cloud account? The local copy will be kept.')) return;
+    try { await importLocal(); notify('Local tracker imported.'); }
+    catch (error) { notify(error.message || 'Import failed.'); }
+  };
+  if (sync.state === 'importing') return <main className="auth-screen"><section className="panel">Importing local data…</section></main>;
+  if (!tracker) return <main className="auth-screen"><section className="panel">
+    {sync.state === 'load-error' ? <><p role="alert">Could not load your tracker. {sync.message}</p><button className="btn" onClick={retry}>Retry</button></> : <p>Loading your tracker…</p>}
+    <button className="btn ghost full" onClick={logout}>Sign out</button>
+    {toast && <p role="status">{toast.message}</p>}
+  </section></main>;
+
   let page;
   if (view === 'dashboard') page = <DashboardPage tracker={tracker} onAddSubject={() => openSubject()} onQuickLog={quickLog} onMarkToday={markToday} />;
   if (view === 'calendar') page = <HistoryPage tracker={tracker} onAdd={() => openLog()} onEdit={log => openLog(log)} onDelete={removeLog} />;
   if (view === 'subjects') page = <SubjectsPage tracker={tracker} onAdd={() => openSubject()} onEdit={subject => openSubject(subject)} onArchive={archiveSubject} onRestore={restoreSubject} />;
   if (view === 'analytics') page = <AnalyticsPage tracker={tracker} />;
-  if (view === 'settings') page = <SettingsPage tracker={tracker} onSave={saveProfile} onReset={resetSemester} onAddClass={() => openClass()} onEditClass={openClass} onRemoveClass={removeClass} />;
+  if (view === 'settings') page = <SettingsPage tracker={tracker} user={user} onUpdateName={onUpdateName} onSave={saveProfile} onReset={resetSemester} onAddClass={() => openClass()} onEditClass={openClass} onRemoveClass={removeClass} />;
 
-  return <><AppLayout view={view} onNavigate={setView} profile={tracker.profile} onLog={() => openLog()} onTheme={toggleTheme}>{page}</AppLayout>
+  return <><AppLayout view={view} onNavigate={setView} user={user} onLogout={logout} onLog={() => openLog()} onTheme={toggleTheme}>
+    <div className="cloud-status" role="status">
+      <span>{sync.state === 'saving' ? 'Saving…' : sync.state === 'save-error' ? `Save failed. ${sync.message}` : 'Cloud connected'}</span>
+      {sync.state === 'save-error' && <><button className="mini" onClick={retry}>Retry save</button><button className="mini" onClick={() => { if (window.confirm('Discard unsaved changes and reload cloud data?')) reload(); }}>Reload cloud</button></>}
+      {canImport && sync.state === 'ready' && <button className="mini" onClick={migrate}>Import local data</button>}
+    </div>{page}</AppLayout>
     {dialog?.type === 'log' && <Modal title={dialog.data ? 'Edit lecture' : 'Log a lecture'} onClose={() => setDialog(null)} onSubmit={submitDialog}>{field('Date', 'date', dialog.data?.date || dateKey(new Date()), { type: 'date', required: true })}{selectField('Subject', 'subject', tracker.subjects.map(item => [item.id, `${item.name}${item.archived ? ' (archived)' : ''}`]), dialog.data?.subject || tracker.subjects.find(item => !item.archived)?.id)}{field('Lecture count', 'count', dialog.data?.count || 1, { type: 'number', min: 1, max: 20, required: true })}{selectField('Status', 'status', [['present', 'Present'], ['absent', 'Absent'], ['canceled', 'Canceled']], dialog.data?.status || 'present')}</Modal>}
     {dialog?.type === 'subject' && <Modal title={dialog.data ? 'Edit subject' : 'Add subject'} onClose={() => setDialog(null)} onSubmit={submitDialog}>{field('Subject name', 'name', dialog.data?.name, { required: true }, true)}{field('Subject code', 'code', dialog.data?.code)}{field('Color tag', 'color', dialog.data?.color || '#4489ff', { type: 'color' })}{field('Official portal attendance (%) · optional', 'portal', dialog.data?.portal, { type: 'number', min: 0, max: 100, step: '.01' }, true)}</Modal>}
     {dialog?.type === 'class' && <Modal title={dialog.data ? 'Edit scheduled class' : 'Add timetable class'} onClose={() => setDialog(null)} onSubmit={submitDialog}>{selectField('Day', 'day', ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => [index, day]), dialog.data?.day ?? 1)}{field('Start time', 'time', dialog.data?.time || '09:00', { type: 'time', required: true })}{selectField('Subject', 'subject', tracker.subjects.filter(item => !item.archived).map(item => [item.id, item.name]), dialog.data?.subject || tracker.subjects.find(item => !item.archived)?.id, true)}</Modal>}
